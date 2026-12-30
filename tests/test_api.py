@@ -4,17 +4,14 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
-
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    # Use an isolated temporary SQLite database
     db_path = tmp_path / "test_ticketrouter.db"
     monkeypatch.setenv("TICKETROUTER_DB", str(db_path))
 
     from app.database import init_db
     init_db()
 
-    # Mock the ML predictor
     class MockPredictor:
         def predict(self, text):
             return {
@@ -28,10 +25,13 @@ def client(tmp_path, monkeypatch):
                 "inference_latency_ms": 5.0,
             }
 
+    import app.main as main_module
+    monkeypatch.setattr(main_module, "TicketPredictor", MockPredictor)
+
     with TestClient(app) as test_client:
-        # Override the real predictor after FastAPI lifespan startup
-        app.state.predictor = MockPredictor()
         yield test_client
+
+   
 
 
 def test_health_endpoint(client):
